@@ -1,0 +1,13 @@
+node_modules/
+dist/
+out/
+*.vsix
+.vscode-test/
+*.log
+.DS_Store
+.env
+*.js.map
+*.d.ts.map
+
+# Amazon Q reference (not part of project)
+reference/

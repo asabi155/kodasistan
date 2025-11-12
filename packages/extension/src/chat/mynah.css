@@ -1,0 +1,79 @@
+/* KodAsistan MynahUI Custom Styles */
+
+:root {
+  --mynah-color-text: var(--vscode-foreground);
+  --mynah-color-bg: var(--vscode-sideBar-background);
+  --mynah-color-tab-active: var(--vscode-tab-activeBackground);
+  --mynah-color-button: var(--vscode-button-background);
+  --mynah-color-button-reverse: var(--vscode-button-foreground);
+  --mynah-color-alternate: var(--vscode-sideBar-border);
+  --mynah-color-border-default: var(--vscode-sideBar-border);
+  --mynah-font-family: var(--vscode-font-family);
+  --mynah-font-size-medium: var(--vscode-font-size);
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  height: 100vh;
+  overflow: hidden;
+  font-family: var(--mynah-font-family);
+  background-color: var(--mynah-color-bg);
+  color: var(--mynah-color-text);
+}
+
+#mynah-wrapper {
+  height: 100vh;
+  width: 100%;
+}
+
+/* VS Code tema uyumluluğu */
+.mynah-ui-chat-wrapper {
+  background-color: var(--mynah-color-bg) !important;
+}
+
+.mynah-ui-tab-contents {
+  background-color: var(--mynah-color-bg) !important;
+}
+
+/* Türkçe font desteği */
+.mynah-ui-chat-item-card,
+.mynah-ui-prompt-input {
+  font-family: var(--mynah-font-family), 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+/* Kod blokları için özel stil */
+.mynah-ui-syntax-highlighter {
+  font-family: var(--vscode-editor-font-family, 'Consolas', 'Courier New', monospace);
+  font-size: var(--vscode-editor-font-size, 14px);
+}
+
+/* Scroll bar özelleştirme */
+.mynah-ui-chat-items-container::-webkit-scrollbar {
+  width: 8px;
+}
+
+.mynah-ui-chat-items-container::-webkit-scrollbar-track {
+  background: var(--vscode-scrollbarSlider-background);
+}
+
+.mynah-ui-chat-items-container::-webkit-scrollbar-thumb {
+  background: var(--vscode-scrollbarSlider-hoverBackground);
+  border-radius: 4px;
+}
+
+/* Loading animasyonu */
+.mynah-ui-loading {
+  color: var(--vscode-progressBar-background);
+}
+
+/* Button stilleri */
+.mynah-ui-button {
+  background-color: var(--mynah-color-button) !important;
+  color: var(--mynah-color-button-reverse) !important;
+  border: 1px solid var(--mynah-color-border-default) !important;
+}
+
+.mynah-ui-button:hover {
+  background-color: var(--vscode-button-hoverBackground) !important;
+}

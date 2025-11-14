@@ -33,6 +33,9 @@ export type WebviewMessage =
   | { type: 'updateSettings'; settings: any }
   | { type: 'getModels' }
   | { type: 'changeModel'; model: string }
+  | { type: 'openSettings' }
+  | { type: 'getWelcomeMessage' }
+  | { type: 'toolApproval'; approved: boolean; toolId: string }
 
 export type ExtensionMessage =
   | { type: 'loading' }
@@ -48,3 +51,5 @@ export type ExtensionMessage =
   | { type: 'modelsUpdate'; models: string[]; currentModel: string }
   | { type: 'setPrompt'; text: string; submit?: boolean }
   | { type: 'toolExecution'; tool: string; status: 'pending' | 'success' | 'error'; result?: any; error?: string }
+  | { type: 'welcomeMessage'; text: string }
+  | { type: 'toolApprovalRequest'; toolId: string; toolName: string; params: any; description: string }

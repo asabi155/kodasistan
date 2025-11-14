@@ -1,5 +1,5 @@
-import * as vscode from 'vscode'
 import * as path from 'path'
+import * as vscode from 'vscode'
 import { FileContent, FileSearchResult } from './types'
 
 /**
@@ -51,11 +51,12 @@ export async function fsReplace(
 ): Promise<boolean> {
   try {
     const contents = await fsRead([filePath])
-    if (contents.length === 0 || contents[0].content.startsWith('Error:')) {
+    const firstContent = contents[0];
+    if (!firstContent || contents.length === 0 || firstContent.content.startsWith('Error:')) {
       throw new Error('Dosya okunamadı')
     }
     
-    const newContent = contents[0].content.replace(oldStr, newStr)
+    const newContent = firstContent.content.replace(oldStr, newStr)
     await fsWrite(filePath, newContent)
     return true
   } catch (error: any) {

@@ -2,9 +2,8 @@
   "compilerOptions": {
     "target": "ES2020",
     "module": "commonjs",
-    "lib": ["ES2020"],
+    "lib": ["ES2020", "DOM"],
     "outDir": "./dist",
-    "rootDir": "./packages",
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
@@ -13,7 +12,27 @@
     "moduleResolution": "node",
     "declaration": true,
     "declarationMap": true,
-    "sourceMap": true
+    "sourceMap": true,
+    "incremental": true,
+    "tsBuildInfoFile": "./dist/.tsbuildinfo",
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+
+    "allowUnreachableCode": false,
+    "allowUnusedLabels": false,
+    "baseUrl": "./packages",
+    "paths": {
+      "@agents/*": ["extension/src/agents/*"],
+      "@core/*": ["core/src/*"],
+      "@chat/*": ["extension/src/chat/*"],
+      "@managers/*": ["extension/src/managers/*"],
+      "@search/*": ["extension/src/search/*"],
+      "@completion/*": ["extension/src/completion/*"],
+      "@codelens/*": ["extension/src/codelens/*"],
+      "@tools/*": ["core/src/tools/*"]
+    }
   },
   "include": [
     "packages/**/*"

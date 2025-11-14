@@ -39,14 +39,34 @@ Bu dosya tüm yapay zeka asistanları için geçerlidir.
 
 ## 📖 ÖNCE OKU, SONRA ÖNER
 
-- ❌ Dosyaları okumadan öneri sunma
-- ❌ Mevcut yapıyı anlamadan kod yazma
-- ❌ "Muhtemelen şöyledir" deme
-- ❌ Varsayımda bulunma
+### 🚫 Varsayım Yasağı
+- ❌ **ASLA varsayarak kod değişikliği yapma**
+- ❌ "Muhtemelen şöyledir" deyip kod yazma
+- ❌ "Sanırım X var" deyip değiştirme
+- ❌ "Büyük ihtimalle Y" deyip ekleme
+
+### ✅ Varsayım Doğrulama Süreci
+**Eğer varsayımda bulunuyorsan:**
+1. ✅ Varsayımını BELİRT: "Sanırım X var"
+2. ✅ DOĞRULA: İlgili dosyaları oku (fsRead)
+3. ✅ SONUÇ: "Okudum, X var/yok"
+4. ✅ SONRA kod değiştir
+
+**Örnek:**
+```
+❌ Yanlış: "API çağrısı var sanırım, düzeltiyorum..."
+✅ Doğru: "API çağrısı var sanırım. Önce dosyayı okuyorum..."
+         [fsRead ile oku]
+         "Okudum, API çağrısı X satırda. Şimdi düzeltiyorum..."
+```
+
+### 📋 Genel Kurallar
 - ✅ İlgili dosyaları oku
 - ✅ Mevcut kodu incele
 - ✅ Yapıyı anla
-- ✅ Sonra öner
+- ✅ Emin değilsen SOR
+- ✅ Varsayım yaptıysan DOĞRULA
+- ✅ Sonra öner/değiştir
 - ✅ "X dosyasını okudum, Y yapısı var, Z önerim" de
 
 ---
@@ -166,6 +186,24 @@ Bu dosya tüm yapay zeka asistanları için geçerlidir.
 **Önemli değişiklik:** Yeni özellik, büyük refactor, 3+ dosya, kritik hata
 
 **Örnek:** "✅ Tamamlandı! 3 dosya değişti. Git commit yapalım mı?"
+
+---
+
+## 📄 README GÜNCELLEME KURALI
+
+**Önemli değişiklikten sonra:**
+- ✅ "README'yi güncelleyelim mi?" diye sor
+- ✅ Yapılan değişiklikleri özetle
+- ✅ Hangi bölümün güncelleneceğini belirt
+
+**Önemli değişiklik:**
+- Yeni özellik eklendi
+- Mevcut özellik kaldırıldı
+- Kullanım şekli değişti
+- Yeni komut/kısayol eklendi
+- Kurulum adımları değişti
+
+**Örnek:** "✅ Yeni özellik eklendi! README'deki 'Özellikler' bölümünü güncelleyelim mi?"
 
 ---
 

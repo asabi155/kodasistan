@@ -4,6 +4,7 @@ import { ToolExecutor } from '../../../../core/src/tools/toolExecutor'
 
 export class StreamHandler {
   private readonly toolExecutor = new ToolExecutor()
+  private pendingApprovals = new Map<string, { resolve: (value: boolean) => void, reject: () => void }>()
   
   private readonly systemMessage: Message = {
     role: 'system',
@@ -25,7 +26,7 @@ ARAÇ KULLANIM KURALLARI:
     timestamp: Date.now()
   }
 
-  constructor(private llm: LLMManager) {}
+  constructor(private llm: LLMManager, private approvalCallback?: (toolId: string, toolName: string, params: any, description: string) => void) {}
   
   async *streamResponse(messages: Message[]): AsyncGenerator<string> {
     const messagesWithSystem = [this.systemMessage, ...messages]
@@ -40,7 +41,9 @@ ARAÇ KULLANIM KURALLARI:
     const toolCalls = this.toolExecutor.parseToolCalls(fullResponse)
     if (toolCalls.length > 0) {
       for (const toolCall of toolCalls) {
-        const result = await this.toolExecutor.execute(toolCall)
+        const result = await this.toolExecutor.execute(toolCall, async (toolName, params) => {
+          return await this.requestApproval(toolName, params)
+        })
         const formatted = this.formatToolResult(toolCall.tool, result)
         yield `\n\n${formatted}`
       }
@@ -89,5 +92,47 @@ ARAÇ KULLANIM KURALLARI:
   async getResponse(messages: Message[]): Promise<string> {
     const messagesWithSystem = [this.systemMessage, ...messages]
     return await this.llm.chat(messagesWithSystem)
+  }
+  
+  private async requestApproval(toolName: string, params: any): Promise<boolean> {
+    const toolId = `${toolName}_${Date.now()}`
+    const description = this.getToolDescription(toolName, params)
+    
+    if (this.approvalCallback) {
+      this.approvalCallback(toolId, toolName, params, description)
+    }
+    
+    return new Promise<boolean>((resolve, reject) => {
+      this.pendingApprovals.set(toolId, { resolve, reject })
+      setTimeout(() => {
+        if (this.pendingApprovals.has(toolId)) {
+          this.pendingApprovals.delete(toolId)
+          reject()
+        }
+      }, 60000) // 60 saniye timeout
+    })
+  }
+  
+  public handleApprovalResponse(toolId: string, approved: boolean) {
+    const pending = this.pendingApprovals.get(toolId)
+    if (pending) {
+      pending.resolve(approved)
+      this.pendingApprovals.delete(toolId)
+    }
+  }
+  
+  private getToolDescription(toolName: string, params: any): string {
+    switch (toolName) {
+      case 'fsWrite':
+        return `Dosya yazma: ${params.path}`
+      case 'fsReplace':
+        return `Dosya düzenleme: ${params.path}`
+      case 'fsDelete':
+        return `Dosya silme: ${params.path}`
+      case 'executeBash':
+        return `Komut çalıştırma: ${params.command}`
+      default:
+        return `${toolName} aracını kullanma`
+    }
   }
 }

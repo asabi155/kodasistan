@@ -40,7 +40,9 @@ export class WorkspaceSearch {
             })
           }
         }
-      } catch {}
+      } catch {
+        // Dosya okuma hatası - sessizce devam et
+      }
     }
 
     return results

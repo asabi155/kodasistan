@@ -20,35 +20,16 @@ export class CommandManager {
   public registerCommands() {
     const contextManager = this.deps.chatProvider.getContextManager();
 
-    const getCodeFromEditor = () => {
-      const editor = vscode.window.activeTextEditor;
-      if (!editor) return null;
-      const selection = editor.selection;
-      return !selection.isEmpty ? editor.document.getText(selection) : editor.document.getText();
-    };
-
     this.register('kodasistan.openChat', () => {
       vscode.commands.executeCommand('kodasistan.chat.focus');
     });
 
     this.register('kodasistan.review', async () => {
-      await vscode.commands.executeCommand('kodasistan.chat.focus');
-      const code = getCodeFromEditor();
-      if (code) {
-        this.deps.chatProvider.setPrompt(`/review \`\`\`\n${code}\n\`\`\``);
-      } else {
-        vscode.window.showWarningMessage('⚠️ İncelenecek bir kod seçin veya bir dosyayı açın.');
-      }
+      await this.openChatWithCode('/review', '⚠️ İncelenecek bir kod seçin veya bir dosyayı açın.');
     });
     
     this.register('kodasistan.test', async () => {
-        await vscode.commands.executeCommand('kodasistan.chat.focus');
-        const code = getCodeFromEditor();
-        if (code) {
-          this.deps.chatProvider.setPrompt(`/test \`\`\`\n${code}\n\`\`\``);
-        } else {
-            this.deps.chatProvider.setPrompt('/test ');
-        }
+      await this.openChatWithCode('/test');
     });
 
     this.register('kodasistan.addFileToContext', async (uri: vscode.Uri) => {
@@ -99,5 +80,24 @@ export class CommandManager {
     this.deps.context.subscriptions.push(
       vscode.commands.registerCommand(command, callback)
     );
+  }
+
+  private async openChatWithCode(command: string, warningMessage?: string) {
+    await vscode.commands.executeCommand('kodasistan.chat.focus');
+    const code = this.getCodeFromEditor();
+    if (code) {
+      this.deps.chatProvider.setPrompt(`${command} \`\`\`\n${code}\n\`\`\``);
+    } else if (warningMessage) {
+      vscode.window.showWarningMessage(warningMessage);
+    } else {
+      this.deps.chatProvider.setPrompt(`${command} `);
+    }
+  }
+
+  private getCodeFromEditor(): string | null {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor) return null;
+    const selection = editor.selection;
+    return !selection.isEmpty ? editor.document.getText(selection) : editor.document.getText();
   }
 }

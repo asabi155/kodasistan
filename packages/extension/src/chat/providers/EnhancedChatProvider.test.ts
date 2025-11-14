@@ -1,7 +1,7 @@
-import { EnhancedChatProvider } from './EnhancedChatProvider';
-import { LLMManager } from '../../../../core/src/llm/manager';
 import * as vscode from 'vscode';
+import { LLMManager } from '../../../../core/src/llm/manager';
 import { ContextManager } from '../features';
+import { EnhancedChatProvider } from './EnhancedChatProvider';
 
 // Bağımlılıkları taklit et (mock)
 // Not: 'vscode' modülü jest.config.js'deki moduleNameMapper ile otomatik olarak taklit edilir.
@@ -96,7 +96,7 @@ describe('EnhancedChatProvider', () => {
       await messageHandler({ type: 'insertCode', code: testCode });
 
       expect(mockEditor.edit).toHaveBeenCalled();
-      const insertMock = mockEditor.edit.mock.results[0].value.insert;
+      // const insertMock = mockEditor.edit.mock.results[0].value.insert;
       // Bu kısım mock'un yapısına göre daha detaylı kontrol edilebilir.
       // expect(insertMock).toHaveBeenCalledWith(expect.any(vscode.Position), testCode);
       expect(vscode.window.showInformationMessage).toHaveBeenCalledWith('✅ Kod eklendi');

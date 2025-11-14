@@ -1,5 +1,5 @@
-import * as vscode from 'vscode';
 import * as path from 'path';
+import * as vscode from 'vscode';
 import { ContextItem } from '../types';
 import { SymbolSearch } from '../../search/symbolSearch';
 import { WorkspaceSearch } from '../../search/workspaceSearch';
@@ -44,8 +44,8 @@ export class ContextManager {
         this.items.unshift(newContext);
 
         await this._analyzeAndAddImports(content, uri);
-      } catch (error) {
-        console.error("Aktif dosya bağlamı ayarlanırken hata:", error);
+      } catch {
+        console.error("Aktif dosya bağlamı ayarlanırken hata");
       }
     }
   }
@@ -88,7 +88,7 @@ export class ContextManager {
           isTemporary: true,
         });
         return; // İlk bulunan dosyayı ekle ve çık
-      } catch (error) {
+      } catch {
         // Dosya bulunamadı, sonraki potansiyel yolu dene
       }
     }

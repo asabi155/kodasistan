@@ -11,13 +11,15 @@ Ollama ve Gemini destekli, Türkçe AI kod asistanı.
 - **Markdown Desteği** - Kod blokları ve formatlama
 - **Context Pills** - Görsel context yönetimi
 
-### 🤖 Agent Komutları
+### 🤖 Agent Komutları (Chat içinde kullanılır)
 - `/dev` - Kod geliştirme ve yazma
 - `/test` - Unit test oluşturma
 - `/review` - Kod inceleme ve analiz
 - `/doc` - Dokümantasyon yazma
 - `/fix` - Hata düzeltme
 - `/refactor` - Kod yeniden yapılandırma
+
+**Not:** Bu komutlar chat penceresinde yazılır, VS Code komut paleti için değildir.
 
 ### 📌 Context Management
 - `@file` - Dosya ekleme

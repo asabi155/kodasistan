@@ -1,32 +1,27 @@
-import * as vscode from 'vscode';
+import { window, env, workspace, languages, commands, DiagnosticSeverity, WebviewView } from 'vscode';
 import { WebviewMessage, ExtensionMessage } from '../types';
+import { AgentManager } from '@agents/manager';
+import { LLMManager } from '@core/llm/manager';
 import { ContextManager } from './ContextManager';
-import { RulesManager } from './RulesManager';
-import { StreamHandler } from './StreamHandler';
-import { AgentManager } from '../../agents/manager';
-import { LLMManager } from '../../../../core/src/llm/manager';
-import { ToolExecutor } from '../../../../core/src/tools/toolExecutor';
 
 // Mesajları işlemek için gerekli olan bağımlılıkları tanımla
 interface MessageHandlerDependencies {
   contextManager: ContextManager;
-  rulesManager: RulesManager;
-  streamHandler: StreamHandler;
   agentManager: AgentManager;
   llm: LLMManager;
-  view?: vscode.WebviewView;
-  sendMessage: (message: ExtensionMessage) => void;
+  view?: WebviewView;
+  sendMessage: (_message: ExtensionMessage) => void;
 }
 
 export class WebviewMessageHandler {
   private deps: MessageHandlerDependencies;
   private lastPrompt: string = '';
   private abortController?: AbortController;
-  private toolExecutor: ToolExecutor;
+  private conversationHistory: Array<{ role: 'user' | 'assistant', content: string }> = [];
+  private readonly MAX_HISTORY_LENGTH = 20;
 
   constructor(dependencies: MessageHandlerDependencies) {
     this.deps = dependencies;
-    this.toolExecutor = new ToolExecutor();
   }
 
   public async handleMessage(message: WebviewMessage) {
@@ -36,10 +31,6 @@ export class WebviewMessageHandler {
         await this.handlePrompt(message.text);
         break;
       case 'retry':
-        if (this.lastPrompt) {
-          await this.handlePrompt(this.lastPrompt);
-        }
-        break;
       case 'regenerate':
         if (this.lastPrompt) {
           await this.handlePrompt(this.lastPrompt);
@@ -53,35 +44,38 @@ export class WebviewMessageHandler {
         }
         break;
       case 'clearChat':
+        this.conversationHistory = [];
         this.deps.sendMessage({ type: 'clearChat' });
         break;
       case 'copyMessage':
-        await vscode.env.clipboard.writeText(message.text);
-        vscode.window.showInformationMessage('✅ Mesaj kopyalandı');
+        await env.clipboard.writeText(message.text);
+        window.showInformationMessage('✅ Mesaj kopyalandı');
         break;
       case 'removeContext':
         this.deps.contextManager.removeContext(message.index);
         this.deps.sendMessage({ type: 'contextUpdate', items: this.deps.contextManager.getContext() });
         break;
-      case 'previewContext':
+      case 'previewContext': {
         const items = this.deps.contextManager.getContext();
         if (items[message.index]) {
           this.deps.sendMessage({ type: 'contextPreview', item: items[message.index] });
         }
         break;
+      }
       case 'copyCode':
-        await vscode.env.clipboard.writeText(message.code);
-        vscode.window.showInformationMessage('✅ Kod kopyalandı');
+        await env.clipboard.writeText(message.code);
+        window.showInformationMessage('✅ Kod kopyalandı');
         break;
-      case 'insertCode':
-        const editor = vscode.window.activeTextEditor;
+      case 'insertCode': {
+        const editor = window.activeTextEditor;
         if (editor) {
           await editor.edit(editBuilder => {
             editBuilder.insert(editor.selection.active, message.code);
           });
-          vscode.window.showInformationMessage('✅ Kod eklendi');
+          window.showInformationMessage('✅ Kod eklendi');
         }
         break;
+      }
       case 'clearContext':
         this.deps.contextManager.clearContext();
         this.deps.sendMessage({ type: 'contextUpdate', items: this.deps.contextManager.getContext() });
@@ -91,6 +85,12 @@ export class WebviewMessageHandler {
         break;
       case 'changeModel':
         await this.handleChangeModel(message.model);
+        break;
+      case 'openSettings':
+        commands.executeCommand('workbench.action.openSettings', 'kodasistan');
+        break;
+      case 'getWelcomeMessage':
+        await this.handleWelcomeMessage();
         break;
       default:
         console.warn('Bilinmeyen mesaj türü:', message.type);
@@ -102,62 +102,72 @@ export class WebviewMessageHandler {
       this.abortController = new AbortController();
       this.deps.sendMessage({ type: 'loading' });
 
-      // @file, @selection gibi komutları işle
       const processedText = await this.processContextCommands(text);
-      
-      // Otomatik dosya arama
       await this.autoSearchFiles(processedText);
 
-      if (processedText.trim().startsWith('/')) {
-        await this.handleAgentCommand(processedText);
-        return;
+      this.conversationHistory.push({ role: 'user', content: processedText });
+      if (this.conversationHistory.length > this.MAX_HISTORY_LENGTH) {
+        this.conversationHistory = this.conversationHistory.slice(-this.MAX_HISTORY_LENGTH);
       }
 
-      const contextStr = this.deps.contextManager.getContextPromptString();
-      const rulesPrompt = this.deps.rulesManager.getRulesPrompt();
-      const toolsPrompt = this.getToolsPrompt();
-      const enhancedPrompt = `${processedText}${contextStr}${rulesPrompt}${toolsPrompt}`;
-
+      const fullContext = await this.buildFullContext(processedText);
       let fullResponse = '';
-      for await (const chunk of this.deps.streamHandler.streamResponse([{ role: 'user', content: enhancedPrompt, timestamp: Date.now() }])) {
+
+      for await (const chunk of this.deps.agentManager.executeCommandStream(processedText, fullContext)) {
         fullResponse += chunk;
         this.deps.sendMessage({ type: 'stream', text: fullResponse });
       }
 
-      // Tool çağrılarını işle
-      await this.processToolCalls(fullResponse);
-
+      this.conversationHistory.push({ role: 'assistant', content: fullResponse });
       this.deps.sendMessage({ type: 'complete', text: fullResponse });
-    } catch (error: any) {
-      if (error.name === 'AbortError') {
+    } catch (error: unknown) {
+      if ((error as Error).name === 'AbortError') {
         return;
       }
-      this.deps.sendMessage({ type: 'error', text: error.message, canRetry: true });
+      this.deps.sendMessage({ type: 'error', text: (error as Error).message, canRetry: true });
     } finally {
       this.abortController = undefined;
     }
   }
 
-  private async handleAgentCommand(command: string) {
-    // Agent komutlarını işleme mantığı
-    try {
-        this.abortController = new AbortController();
-        this.deps.sendMessage({ type: 'loading' });
-        const contextStr = this.deps.contextManager.getContextPromptString();
-        let fullResponse = '';
-        for await (const chunk of this.deps.agentManager.executeCommandStream(command, contextStr)) {
-          fullResponse += chunk;
-          this.deps.sendMessage({ type: 'stream', text: fullResponse });
-        }
-        this.deps.sendMessage({ type: 'complete', text: fullResponse });
-      } catch (error: any) {
-        if (error.name === 'AbortError') {
-          return;
-        }
-        this.deps.sendMessage({ type: 'error', text: error.message, canRetry: true });
-      } finally {
-        this.abortController = undefined;
-      }
+  private getHistoryContext(): string {
+    return this.conversationHistory.slice(0, -1)
+      .map(msg => `${msg.role === 'user' ? 'Kullanıcı' : 'Asistan'}: ${msg.content}`)
+      .join('\n\n');
+  }
+
+  private getEditorContext(): string {
+    const editor = window.activeTextEditor;
+    if (!editor) return '';
+
+    let context = `Aktif Dosya: ${workspace.asRelativePath(editor.document.uri)}\n`;
+    context += `\`\`\`\n${editor.document.getText()}\n\`\`\`\n\n`;
+
+    const diagnostics = languages.getDiagnostics(editor.document.uri);
+    if (diagnostics.length > 0) {
+      context += 'Tespit Edilen Sorunlar:\n';
+      diagnostics.forEach(d => {
+        context += `- ${d.severity === DiagnosticSeverity.Error ? 'Hata' : 'Uyarı'} (Satır ${d.range.start.line + 1}): ${d.message}\n`;
+      });
+    }
+    return context;
+  }
+
+  private async buildFullContext(processedText: string): Promise<string> {
+    const historyContext = this.getHistoryContext();
+    const parts: string[] = [];
+
+    if (historyContext) parts.push(historyContext);
+
+    if (processedText.trim().startsWith('/')) {
+      const contextString = this.deps.contextManager.getContextPromptString();
+      if (contextString) parts.push(contextString);
+    } else {
+      const editorContext = this.getEditorContext();
+      if (editorContext) parts.push(editorContext);
+    }
+
+    return parts.join('\n\n');
   }
 
   private async processContextCommands(text: string): Promise<string> {
@@ -172,11 +182,11 @@ export class WebviewMessageHandler {
     
     // @file komutu
     if (text.includes('@file')) {
-      const files = await vscode.window.showOpenDialog({
+      const files = await window.showOpenDialog({
         canSelectMany: false,
-        openLabel: 'Dosya Seç',
+        openLabel: 'Select File',
         filters: {
-          'Kod Dosyaları': ['ts', 'js', 'tsx', 'jsx', 'py', 'java', 'go', 'rs', 'cpp', 'c', 'h']
+          'Code Files': ['ts', 'js', 'tsx', 'jsx', 'py', 'java', 'go', 'rs', 'cpp', 'c', 'h']
         }
       });
       if (files && files[0]) {
@@ -188,11 +198,11 @@ export class WebviewMessageHandler {
     
     // @folder komutu
     if (text.includes('@folder')) {
-      const folders = await vscode.window.showOpenDialog({
+      const folders = await window.showOpenDialog({
         canSelectMany: false,
         canSelectFolders: true,
         canSelectFiles: false,
-        openLabel: 'Klasör Seç'
+        openLabel: 'Select Folder'
       });
       if (folders && folders[0]) {
         await this.deps.contextManager.addFolderContext(folders[0]);
@@ -202,21 +212,19 @@ export class WebviewMessageHandler {
     }
     
     // @symbol komutu
-    const symbolMatch = text.match(/@symbol\s+(\w+)/);
+    const symbolMatch = text.match(/@symbol\s+([\w.-]+)/);
     if (symbolMatch) {
-      const query = symbolMatch[1];
-      await this.deps.contextManager.addSymbolContext(query);
+      await this.deps.contextManager.addSymbolContext(symbolMatch[1]);
       this.deps.sendMessage({ type: 'contextUpdate', items: this.deps.contextManager.getContext() });
-      processedText = processedText.replace(/@symbol\s+\w+/g, '').trim();
+      processedText = processedText.replace(/@symbol\s+[\w.-]+/g, '').trim();
     }
     
     // @workspace komutu
-    const workspaceMatch = text.match(/@workspace\s+(\w+)/);
+    const workspaceMatch = text.match(/@workspace\s+([\w.-]+)/);
     if (workspaceMatch) {
-      const query = workspaceMatch[1];
-      await this.deps.contextManager.addWorkspaceContext(query);
+      await this.deps.contextManager.addWorkspaceContext(workspaceMatch[1]);
       this.deps.sendMessage({ type: 'contextUpdate', items: this.deps.contextManager.getContext() });
-      processedText = processedText.replace(/@workspace\s+\w+/g, '').trim();
+      processedText = processedText.replace(/@workspace\s+[\w.-]+/g, '').trim();
     }
     
     return processedText;
@@ -224,126 +232,93 @@ export class WebviewMessageHandler {
   
   private async autoSearchFiles(text: string) {
     const lowerText = text.toLowerCase();
-    
-    // README dosyası arama
-    if (lowerText.includes('readme') && (lowerText.includes('nerde') || lowerText.includes('nerede') || lowerText.includes('where'))) {
-      const readmeFiles = await vscode.workspace.findFiles('**/README.{md,txt}', '**/node_modules/**', 5);
-      if (readmeFiles.length > 0) {
-        await this.deps.contextManager.addFileContext(readmeFiles[0]);
-        this.deps.sendMessage({ type: 'contextUpdate', items: this.deps.contextManager.getContext() });
-      }
-    }
-    
-    // Package.json arama
-    if (lowerText.includes('package.json') && (lowerText.includes('nerde') || lowerText.includes('nerede'))) {
-      const packageFiles = await vscode.workspace.findFiles('**/package.json', '**/node_modules/**', 5);
-      if (packageFiles.length > 0) {
-        await this.deps.contextManager.addFileContext(packageFiles[0]);
-        this.deps.sendMessage({ type: 'contextUpdate', items: this.deps.contextManager.getContext() });
-      }
-    }
-    
-    // Config dosyaları arama
-    if (lowerText.includes('config') && (lowerText.includes('nerde') || lowerText.includes('nerede'))) {
-      const configFiles = await vscode.workspace.findFiles('**/*.{config.js,config.ts,config.json}', '**/node_modules/**', 3);
-      if (configFiles.length > 0) {
-        await this.deps.contextManager.addFileContext(configFiles[0]);
-        this.deps.sendMessage({ type: 'contextUpdate', items: this.deps.contextManager.getContext() });
+    const searchPatterns: Array<{ keywords: string[], pattern: string }> = [
+      { keywords: ['readme'], pattern: '**/README.{md,txt}' },
+      { keywords: ['package.json'], pattern: '**/package.json' },
+      { keywords: ['tsconfig'], pattern: '**/tsconfig.json' }
+    ];
+
+    for (const { keywords, pattern } of searchPatterns) {
+      if (keywords.some(kw => lowerText.includes(kw))) {
+        const files = await workspace.findFiles(pattern, '**/node_modules/**', 1);
+        if (files[0]) {
+          await this.deps.contextManager.addFileContext(files[0]);
+          this.deps.sendMessage({ type: 'contextUpdate', items: this.deps.contextManager.getContext() });
+          break;
+        }
       }
     }
   }
 
-  private async handleGetModels() {
+  private async handleGetModels(): Promise<void> {
     try {
-      const config = vscode.workspace.getConfiguration('kodasistan');
+      const config = workspace.getConfiguration('kodasistan');
       const provider = config.get('provider', 'ollama');
-      const currentModel = config.get('ollamaModel', '');
       
       if (provider === 'ollama') {
         const models = await this.deps.llm.listModels();
-        this.deps.sendMessage({ 
-          type: 'modelsUpdate', 
-          models, 
-          currentModel: currentModel || (models.length > 0 ? models[0] : '') 
-        });
+        const currentModel = config.get('ollamaModel', 'codellama');
+        this.deps.sendMessage({ type: 'modelsUpdate', models, currentModel });
       } else {
-        this.deps.sendMessage({ 
-          type: 'modelsUpdate', 
-          models: ['gemini-pro'], 
-          currentModel: 'gemini-pro' 
-        });
+        const geminiModel = config.get('geminiModel', 'gemini-2.5-flash');
+        this.deps.sendMessage({ type: 'modelsUpdate', models: [geminiModel], currentModel: geminiModel });
       }
-    } catch (error: any) {
-      console.error('Model listesi alınamadı:', error);
-      this.deps.sendMessage({ 
-        type: 'modelsUpdate', 
-        models: [], 
-        currentModel: '' 
-      });
+    } catch (error: unknown) {
+      console.error('Model listesi alınamadı:', (error as Error).message);
+      this.deps.sendMessage({ type: 'modelsUpdate', models: [], currentModel: '' });
     }
   }
 
-  private async handleChangeModel(model: string) {
+  private async handleChangeModel(model: string): Promise<void> {
     try {
-      const config = vscode.workspace.getConfiguration('kodasistan');
-      await config.update('ollamaModel', model, vscode.ConfigurationTarget.Global);
-      
-      // LLM instance'ını hemen güncelle
-      const newConfig = {
-        provider: config.get('provider', 'ollama') as 'ollama' | 'gemini',
-        ollamaUrl: config.get('ollamaUrl', 'http://localhost:11434'),
-        ollamaModel: model,
-        geminiApiKey: config.get('geminiApiKey', '')
-      };
-      const newLLM = new LLMManager(newConfig);
-      
-      // Dependencies'deki LLM'i güncelle
-      this.deps.llm = newLLM;
-      this.deps.streamHandler = new StreamHandler(newLLM);
-      this.deps.agentManager = new AgentManager(newLLM);
-      
-      vscode.window.showInformationMessage(`✅ Model ${model} olarak ayarlandı`);
-    } catch (error: any) {
-      vscode.window.showErrorMessage(`Model değiştirilemedi: ${error.message}`);
+      const config = workspace.getConfiguration('kodasistan');
+      const provider = config.get('provider', 'ollama');
+      const configKey = provider === 'ollama' ? 'ollamaModel' : 'geminiModel';
+      await config.update(configKey, model, true);
+      window.showInformationMessage(`✅ Model değiştirildi: ${model}`);
+    } catch (error: unknown) {
+      window.showErrorMessage(`❌ Model değiştirilemedi: ${(error as Error).message}`);
     }
   }
 
-  private getToolsPrompt(): string {
-    return `\n\n${this.toolExecutor.getToolDescriptions()}\n\nAraç kullanmak için şu formatı kullan:\n<tool_code>{"tool": "toolName", "params": {"param1": "value1"}}</tool_code>`;
-  }
-
-  private async processToolCalls(response: string) {
-    const toolCalls = this.toolExecutor.parseToolCalls(response);
+  private async handleWelcomeMessage(): Promise<void> {
+    const config = workspace.getConfiguration('kodasistan');
+    const provider = config.get('provider', 'ollama');
+    let welcomeMsg = '👋 **Merhaba! Ben KodAsistan.**\n\n';
     
-    if (toolCalls.length === 0) {
-      return;
-    }
-
-    this.deps.sendMessage({ type: 'info', text: `🔧 ${toolCalls.length} araç çalıştırılıyor...` });
-
-    for (const toolCall of toolCalls) {
+    if (provider === 'ollama') {
       try {
-        const result = await this.toolExecutor.execute(toolCall);
+        const models = await this.deps.llm.listModels();
+        const currentModel = config.get('ollamaModel', 'codellama');
         
-        if (result.success) {
-          this.deps.sendMessage({ 
-            type: 'info', 
-            text: `✅ ${toolCall.tool} başarılı${result.data ? ': ' + JSON.stringify(result.data).substring(0, 100) : ''}` 
-          });
+        if (models.length > 0) {
+          welcomeMsg += `✅ **Aktif Model:** ${currentModel}\n`;
+          welcomeMsg += `📦 **Mevcut Modeller:** ${models.length} adet\n\n`;
         } else {
-          this.deps.sendMessage({ 
-            type: 'error', 
-            text: `❌ ${toolCall.tool} hatası: ${result.error}`,
-            canRetry: false
-          });
+          welcomeMsg += `⚠️ **Uyarı:** Ollama model bulunamadı.\n`;
+          welcomeMsg += `💡 **Çözüm:** \`ollama pull codellama\` komutunu çalıştırın.\n\n`;
         }
-      } catch (error: any) {
-        this.deps.sendMessage({ 
-          type: 'error', 
-          text: `❌ ${toolCall.tool} beklenmeyen hata: ${error.message}`,
-          canRetry: false
-        });
+      } catch (error) {
+        welcomeMsg += `❌ **Hata:** Ollama bağlantısı kurulamadı.\n`;
+        welcomeMsg += `💡 **Çözüm:** Ollama'ı başlatın veya ayarları kontrol edin.\n\n`;
+      }
+    } else {
+      const apiKey = config.get('geminiApiKey', '');
+      if (apiKey) {
+        welcomeMsg += `✅ **Provider:** Gemini\n\n`;
+      } else {
+        welcomeMsg += `⚠️ **Uyarı:** Gemini API key ayarlanmamış.\n\n`;
       }
     }
+    
+    welcomeMsg += '🚀 **Hızlı Başlangıç:**\n';
+    welcomeMsg += '- `/dev` - Kod geliştirme\n';
+    welcomeMsg += '- `/test` - Test yazma\n';
+    welcomeMsg += '- `/review` - Kod inceleme\n';
+    welcomeMsg += '- `@file` - Dosya ekle\n';
+    welcomeMsg += '- `@selection` - Seçili kodu ekle\n\n';
+    welcomeMsg += '💬 Nasıl yardımcı olabilirim?';
+    
+    this.deps.sendMessage({ type: 'welcomeMessage', text: welcomeMsg });
   }
 }

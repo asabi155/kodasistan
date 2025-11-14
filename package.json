@@ -4,26 +4,36 @@
   "description": "Hafif ve hızlı AI kod asistanı - Ollama ve Gemini destekli - Türkçe",
   "version": "1.0.0",
   "publisher": "kodasistan",
+  "license": "MIT",
+  "icon": "icon.png",
   "repository": {
     "type": "git",
     "url": "https://github.com/kodasistan/kodasistan"
   },
+  "homepage": "https://github.com/kodasistan/kodasistan#readme",
+  "bugs": {
+    "url": "https://github.com/kodasistan/kodasistan/issues"
+  },
   "engines": {
-    "vscode": "^1.83.0"
+    "vscode": "^1.85.0"
   },
   "categories": [
-    "AI",
     "Programming Languages",
     "Machine Learning",
-    "Snippets"
+    "Snippets",
+    "Other"
   ],
   "keywords": [
     "ai",
     "ollama",
     "gemini",
     "code assistant",
+    "copilot",
+    "autocomplete",
     "turkish",
-    "türkçe"
+    "türkçe",
+    "chat",
+    "coding assistant"
   ],
   "activationEvents": [
     "onStartupFinished"
@@ -161,36 +171,64 @@
           "type": "string",
           "default": "",
           "description": "Gemini API anahtarı"
+        },
+        "kodasistan.geminiModel": {
+          "type": "string",
+          "enum": [
+            "gemini-2.5-pro",
+            "gemini-2.5-flash",
+            "gemini-2.5-flash-lite"
+          ],
+          "default": "gemini-2.5-flash",
+          "description": "Gemini model seçimi"
+        },
+        "kodasistan.firstRun": {
+          "type": "boolean",
+          "default": true,
+          "description": "İlk çalıştırma durumu (otomatik ayarlanır)"
         }
       }
     }
   },
   "scripts": {
-    "compile": "npm install && webpack --config webpack.config.js",
-    "watch": "npm install && webpack --config webpack.config.js --watch",
-    "package": "npm install && webpack --config webpack.config.js --mode production && vsce package",
-    "test": "jest"
+    "vscode:prepublish": "npm run package",
+    "compile": "webpack --config webpack.config.js",
+    "watch": "webpack --config webpack.config.js --watch",
+    "package": "webpack --config webpack.config.js --mode production",
+    "build": "npm run compile",
+    "lint": "eslint src --ext ts",
+    "lint:fix": "eslint src --ext ts --fix",
+    "test": "jest",
+    "test:watch": "jest --watch",
+    "vsce:package": "vsce package"
   },
   "dependencies": {
     "@google/generative-ai": "^0.21.0",
-    "@types/highlight.js": "^9.12.4",
+    "@types/markdown-it": "^14.1.2",
     "axios": "^1.7.9",
-    "highlight.js": "^11.11.1",
-    "markdown-it": "^14.1.0",
-    "typescript": "^5.0.0"
+    "markdown-it": "^14.1.0"
   },
   "devDependencies": {
     "@types/jest": "^29.5.12",
     "@types/node": "^20.0.0",
-    "@types/vscode": "^1.83.0",
+    "@types/vscode": "^1.85.0",
+    "@typescript-eslint/eslint-plugin": "^8.46.4",
+    "@typescript-eslint/parser": "^8.46.4",
     "@vscode/vsce": "^2.22.0",
+    "eslint": "^9.39.1",
+    "eslint-plugin-import": "^2.32.0",
     "jest": "^29.7.0",
     "ts-jest": "^29.2.3",
     "ts-loader": "^9.5.0",
+    "typescript": "^5.0.0",
     "webpack": "^5.88.0",
     "webpack-cli": "^5.1.0"
   },
   "overrides": {
     "punycode": "npm:punycode@^2.3.1"
+  },
+  "galleryBanner": {
+    "color": "#1e1e1e",
+    "theme": "dark"
   }
 }

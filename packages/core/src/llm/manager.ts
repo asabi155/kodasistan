@@ -1,47 +1,73 @@
-import { LLMProvider, LLMConfig, Message } from './types'
-import { OllamaClient } from './ollama'
-import { GeminiClient } from './gemini'
+import { ILLM, LLMConfig, Message } from './types';
+import { OllamaClient } from './ollama';
+import { GeminiClient } from './gemini';
 
 export class LLMManager {
-  public client: LLMProvider
+  private _client: ILLM;
+  private config: LLMConfig;
 
   constructor(config: LLMConfig) {
-    if (config.provider === 'ollama') {
-      this.client = new OllamaClient(
-        config.ollamaUrl || 'http://localhost:11434',
-        config.ollamaModel || 'codellama'
-      )
-    } else if (config.provider === 'gemini') {
-      if (!config.geminiApiKey) {
-        throw new Error('Gemini API key gerekli')
-      }
-      this.client = new GeminiClient(config.geminiApiKey)
-    } else {
-      throw new Error(`Bilinmeyen provider: ${config.provider}`)
+    this.config = config;
+    this._client = this.createClient(config);
+  }
+
+  private createClient(config: LLMConfig): ILLM {
+    switch (config.provider) {
+      case 'ollama':
+        return new OllamaClient(config);
+      case 'gemini':
+        return new GeminiClient(config);
+      default:
+        throw new Error(`Bilinmeyen LLM sağlayıcısı: ${config.provider}`);
     }
   }
 
-  async chat(messages: Message[]): Promise<string> {
-    return await this.client.chat(messages)
+  public get client(): ILLM {
+    return this._client;
   }
 
-  async *stream(messages: Message[]): AsyncGenerator<string> {
-    if (this.client.stream) {
-      yield* this.client.stream(messages)
-    } else {
-      const response = await this.client.chat(messages)
-      yield response
+  // LLMManager'ın kendisi artık LLM çağrılarını doğrudan yapmayacak,
+  // bunun yerine _client üzerinden yönlendirecek.
+  async chat(messages: Message[], _options?: { signal?: AbortSignal }): Promise<string> {
+    try {
+      return await this._client.chat(messages);
+    } catch (error) {
+      const err = error as Error;
+      throw new Error(`${this.config.provider} hatası: ${err.message}`);
+    }
+  }
+
+  async *stream(messages: Message[], options?: { signal?: AbortSignal }): AsyncGenerator<string> {
+    const signal = options?.signal || new AbortController().signal;
+    try {
+      yield* this._client.streamChat(messages, signal);
+    } catch (error) {
+      const err = error as Error;
+      if (err.name === 'AbortError') throw err;
+      throw new Error(`${this.config.provider} stream hatası: ${err.message}`);
     }
   }
 
   getProviderName(): string {
-    return this.client.name
+    // Bu metod artık doğrudan client'ın adını döndürmek yerine config'den alabiliriz.
+    return this.config.provider;
   }
 
   async listModels(): Promise<string[]> {
-    if (this.client instanceof OllamaClient) {
-      return await this.client.listModels()
+    if (!this._client.listModels) {
+      console.warn(`[LLM] ${this.config.provider} listModels desteklemiyor`);
+      return [];
     }
-    return []
+    try {
+      return await this._client.listModels();
+    } catch (error) {
+      console.error(`[LLM] Model listesi alınamadı:`, error);
+      return [];
+    }
+  }
+
+  updateConfig(config: LLMConfig): void {
+    this.config = config;
+    this._client = this.createClient(config);
   }
 }

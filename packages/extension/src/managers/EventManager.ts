@@ -31,10 +31,16 @@ export class EventManager {
         if (e.affectsConfiguration('kodasistan')) {
           try {
             const newConfig = this.deps.getLLMConfig();
-            const newLlm = new LLMManager(newConfig);
             
+            // Gemini seçiliyse ve API key yoksa uyar ama hata verme
+            if (newConfig.provider === 'gemini' && !newConfig.geminiApiKey) {
+              this.deps.statusBarManager.update();
+              return;
+            }
+            
+            const newLlm = new LLMManager(newConfig);
             this.deps.providerManager.updateLLM(newLlm);
-            this.deps.statusBarManager.update(); // Status bar'ı da güncelle
+            this.deps.statusBarManager.update();
             
             vscode.window.showInformationMessage('✅ KodAsistan ayarları güncellendi.');
           } catch (error: any) {

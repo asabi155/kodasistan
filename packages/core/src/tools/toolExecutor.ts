@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import { toolRegistry } from './registry';
-import { ToolCall, ToolResult, ToolParameter, ToolDefinition } from './types';
+import { ToolCall, ToolResult, ToolDefinition } from './types';
 
 interface ApprovalCacheEntry {
   approved: boolean;
@@ -25,7 +25,7 @@ export class ToolExecutor {
     const { tool: toolName, params } = toolCall;
     const toolDefinition = toolRegistry[toolName];
 
-    if (!toolDefinition) {
+    if (!toolDefinition || !toolDefinition.function) {
       return { success: false, error: `Bilinmeyen araç: ${toolName}` };
     }
 
@@ -195,11 +195,11 @@ export class ToolExecutor {
   /**
    * Auto-approval kontrolü - güvenli araçları otomatik onayla
    */
-  private async needsUserApproval(toolName: string, params: Record<string, unknown>): Promise<boolean> {
+  private async needsUserApproval(toolName: string, _params: Record<string, unknown>): Promise<boolean> {
     const toolDefinition = toolRegistry[toolName];
     
     // Tehlikeli araçlar her zaman onay gerektirir
-    if (toolDefinition.isDangerous) {
+    if (toolDefinition?.isDangerous) {
       return true;
     }
     
@@ -216,11 +216,11 @@ export class ToolExecutor {
   /**
    * Tool execution validation
    */
-  private async validateToolExecution(toolName: string, params: Record<string, unknown>): Promise<{valid: boolean, error?: string}> {
-    const toolDefinition = toolRegistry[toolName];
+  private async validateToolExecution(_toolName: string, params: Record<string, unknown>): Promise<{valid: boolean, error?: string}> {
+    const toolDefinition = toolRegistry[_toolName];
     
     // Parameter validation
-    if (toolDefinition.parameters) {
+    if (toolDefinition?.parameters) {
       for (const param of toolDefinition.parameters) {
         const value = params[param.name];
         
@@ -256,7 +256,7 @@ export class ToolExecutor {
   ): Promise<unknown[]> {
     const preparedArgs: unknown[] = [];
     
-    if (toolDefinition.parameters) {
+    if (toolDefinition?.parameters) {
       for (const param of toolDefinition.parameters) {
         let value = params[param.name];
 

@@ -10,7 +10,7 @@ export class MarkdownRenderer {
     const codeBlockRegex = new RegExp(codeBlockPattern, 'g')
     let codeBlockCounter = 0
     
-    html = html.replace(codeBlockRegex, (match, lang, code) => {
+    html = html.replace(codeBlockRegex, (_match, lang, code) => {
       const id = 'code-' + (codeBlockCounter++)
       const langLabel = lang ? `<span class="code-lang">${this.escapeHtml(lang)}</span>` : ''
       return `<pre><div class="code-header">${langLabel}<div class="code-actions"><button class="code-btn" onclick="copyCode('${id}')">📋</button><button class="code-btn" onclick="insertCode('${id}')">📝</button></div></div><code id="${id}">${this.escapeHtml(code.trim())}</code></pre>`
@@ -28,15 +28,15 @@ export class MarkdownRenderer {
     html = html.replace(/^# (.*$)/gim, '<h1>$1</h1>')
     
     // Bold
-    html = html.replace(/\*\*([^\*]+)\*\*/g, '<strong>$1</strong>')
+    html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     html = html.replace(/__([^_]+)__/g, '<strong>$1</strong>')
     
     // Italic
-    html = html.replace(/(^|[^\*])\*([^\*\n]+)\*([^\*]|$)/g, '$1<em>$2</em>$3')
+    html = html.replace(/(^|[^*])\*([^*\n]+)\*([^*]|$)/g, '$1<em>$2</em>$3')
     html = html.replace(/(^|[^_])_([^_\n]+)_([^_]|$)/g, '$1<em>$2</em>$3')
     
     // Links
-    html = html.replace(/\[([^\]]+)\]\(([^\)]+)\)/g, '<a href="$2" target="_blank">$1</a>')
+    html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank">$1</a>')
     
     // Blockquotes
     html = html.replace(/^> (.*$)/gim, '<blockquote>$1</blockquote>')
@@ -55,7 +55,7 @@ export class MarkdownRenderer {
     let inList = false
     let listType: 'ul' | 'ol' | null = null
     let listItems: string[] = []
-    let processedLines: string[] = []
+    const processedLines: string[] = []
     
     lines.forEach(line => {
       const ulMatch = line.match(/^(\*|-) (.+)$/)

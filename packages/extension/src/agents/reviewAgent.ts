@@ -10,7 +10,7 @@ export class ReviewAgent extends BaseAgent {
     return `Sen kod inceleme uzmanısın. Görevin, sana verilen kodu ve ek analiz bilgilerini kullanarak detaylı bir kod incelemesi yapmaktır. Yanıtlarını "Genel Değerlendirme", "İyi Yanlar", "İyileştirme Önerileri" gibi başlıklar altında yapılandır.`;
   }
 
-  async *executeStream(userPrompt: string, context?: string): AsyncGenerator<string> {
+  async *executeStream(_userPrompt: string, _context?: string): AsyncGenerator<string> {
     const editor = vscode.window.activeTextEditor;
     if (!editor) {
       yield 'Lütfen incelemek için bir dosya açın.';

@@ -1,6 +1,5 @@
 import * as vscode from 'vscode';
 import { BaseAgent } from './base';
-import { Message } from '../../../core/src/llm/types';
 
 export class FixAgent extends BaseAgent {
   getName(): string {

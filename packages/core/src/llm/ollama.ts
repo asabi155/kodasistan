@@ -1,90 +1,89 @@
-import axios from 'axios'
-import { LLMProvider, Message } from './types'
+import { BaseLLM } from './base';
+import { Message, LLMConfig, CompletionOptions } from './types';
 
-export class OllamaClient implements LLMProvider {
-  name = 'ollama'
-  public model: string
-
-  constructor(
-    private baseUrl: string = 'http://localhost:11434',
-    model: string
-  ) {
-    this.model = model
+export class OllamaClient extends BaseLLM {
+  constructor(config: LLMConfig) {
+    super(config);
+    if (!config.ollamaUrl || !config.ollamaModel) {
+      throw new Error('Ollama için ollamaUrl ve ollamaModel belirtilmelidir.');
+    }
+    this.model = config.ollamaModel;
   }
 
-  async listModels(): Promise<string[]> {
+  public async listModels(): Promise<string[]> {
     try {
-      const response = await axios.get(`${this.baseUrl}/api/tags`)
-      return response.data.models?.map((m: any) => m.name) || []
+      const response = await this.fetch(`${this.config.ollamaUrl}/api/tags`);
+      const data = await response.json() as any;
+      return data.models?.map((m: any) => m.name) || [];
     } catch (error: any) {
-      if (error.code === 'ECONNABORTED' || error.message.includes('timeout')) {
-        throw new Error('Ollama sunucusuyla bağlantı zaman aşımına uğradı. Lütfen Ollama arka plan servisinin çalıştığından ve doğru portun açık olduğundan emin olun.')
+      if (error.message.includes('ECONNREFUSED') || error.message.includes('Failed to fetch')) {
+        throw new Error('Ollama sunucusuna ulaşılamadı. Lütfen Ollama servisinin başlatıldığını ve ağ bağlantınızı kontrol edin.');
       }
-      if (error.code === 'ECONNREFUSED' || error.message.includes('connect') || error.message.includes('ECONNREFUSED')) {
-        throw new Error('Ollama sunucusuna ulaşılamadı. Lütfen Ollama servisinin başlatıldığını ve ağ bağlantınızın doğru olduğunu kontrol edin.')
-      }
-      console.error('Error listing Ollama models:', error)
-      return []
+      throw new Error(`Ollama modelleri listelenirken hata: ${error.message}`);
     }
   }
 
-  async chat(messages: Message[]): Promise<string> {
-    try {
-      const response = await axios.post(`${this.baseUrl}/api/chat`, {
-        model: this.model,
-        messages: messages,
-        stream: false
-      })
-      
-      if (response.data.error) {
-        throw new Error(response.data.error)
-      }
-      
-      return response.data.message.content
-    } catch (error: any) {
-      if (error.code === 'ECONNABORTED' || error.message.includes('timeout')) {
-        throw new Error('Ollama ile bağlantı zaman aşımına uğradı. Ollama servisi ve ağ bağlantısını kontrol edin.')
-      }
-      if (error.code === 'ECONNREFUSED' || error.message.includes('connect') || error.message.includes('ECONNREFUSED')) {
-        throw new Error('Ollama sunucusuna ulaşılamadı. Lütfen Ollama servisinin çalıştığından ve doğru portun açık olduğundan emin olun.')
-      }
-      if (error.response?.data?.error) {
-        throw new Error(`Ollama: ${error.response.data.error}`)
-      }
-      throw new Error(`Ollama: ${error.message}`)
-    }
-  }
+  public async *streamChat(messages: Message[], signal: AbortSignal, options?: CompletionOptions): AsyncGenerator<string> {
+    const ollamaMessages = messages.map(msg => ({
+      role: msg.role,
+      content: msg.content,
+      name: msg.name,
+    }));
 
-  async *stream(messages: Message[]): AsyncGenerator<string> {
-    const response = await axios({
-      method: 'POST',
-      url: `${this.baseUrl}/api/chat`,
-      data: {
-        model: this.model,
-        messages: messages,
-        stream: true
+    const chatOptions = {
+      model: options?.model || this.model,
+      messages: ollamaMessages,
+      stream: true,
+      options: {
+        temperature: options?.temperature,
+        top_p: options?.topP,
+        num_predict: options?.maxTokens,
+        stop: options?.stop,
       },
-      responseType: 'stream',
-      timeout: 60000
-    })
+    };
 
-    let buffer = ''
-    for await (const chunk of response.data) {
-      buffer += chunk.toString()
-      const lines = buffer.split('\n')
-      buffer = lines.pop() || ''
+    try {
+      const response = await this.fetch(`${this.config.ollamaUrl}/api/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(chatOptions),
+        signal,
+      });
 
-      for (const line of lines) {
-        if (!line.trim()) continue
-        try {
-          const json = JSON.parse(line)
-          if (json.message?.content) {
-            yield json.message.content
+      let buffer = '';
+      const reader = response.body?.getReader();
+      if (!reader) {
+        throw new Error('Ollama akış yanıtı okunamadı.');
+      }
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += new TextDecoder().decode(value);
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          try {
+            const json = JSON.parse(line);
+            if (json.message?.content) {
+              yield json.message.content;
+            }
+          } catch {
+            // Geçersiz JSON satırlarını atla
           }
-        } catch {
-          // Skip invalid JSON
         }
       }
+    } catch (error: any) {
+      if (error.name === 'AbortError') {
+        throw error; // İptal edilen istekleri yeniden fırlat
+      }
+      if (error.message.includes('ECONNREFUSED') || error.message.includes('Failed to fetch')) {
+        throw new Error('Ollama sunucusuna ulaşılamadı. Lütfen Ollama servisinin başlatıldığını ve ağ bağlantınızı kontrol edin.');
+      }
+      throw new Error(`Ollama akış hatası: ${error.message}`);
     }
   }
 }

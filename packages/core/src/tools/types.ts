@@ -1,12 +1,23 @@
 // Tool Types
 
 /**
+ * Bir aracın parametre tanımı.
+ */
+export interface ToolParameter {
+  name: string;
+  type: 'string' | 'number' | 'boolean' | 'array' | 'object';
+  description: string;
+  required: boolean;
+}
+
+/**
  * Bir aracın tanımını ve meta verilerini içeren arayüz.
  */
 export interface ToolDefinition {
   description: string;
   function: (...args: any[]) => Promise<any>;
   isDangerous: boolean;
+  parameters?: ToolParameter[]; // Yeni eklendi
 }
 
 export interface FileContent {

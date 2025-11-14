@@ -1,5 +1,5 @@
 import * as vscode from 'vscode'
-import { FileContent, GrepResult, CodebaseSearchResult } from './types'
+import { GrepResult, CodebaseSearchResult } from './types'
 
 /**
  * Regex ile metin arama (grep benzeri)
@@ -143,7 +143,7 @@ export async function codebaseSearch(
         lines.forEach((line, index) => {
           const lineLower = line.toLowerCase()
           let relevance = 0
-          let matchedKeywords: string[] = []
+          const matchedKeywords: string[] = []
 
           keywords.forEach(keyword => {
             if (lineLower.includes(keyword)) {

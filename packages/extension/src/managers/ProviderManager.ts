@@ -11,15 +11,12 @@ interface ProviderManagerDependencies {
 
 export class ProviderManager {
   public chatProvider: EnhancedChatProvider;
-  public inlineProvider: InlineCompletionProvider;
-  public codeLensProvider: TryCodeLensProvider;
-
+  private inlineProvider: InlineCompletionProvider;
+  private codeLensProvider: TryCodeLensProvider;
   private deps: ProviderManagerDependencies;
 
   constructor(dependencies: ProviderManagerDependencies) {
     this.deps = dependencies;
-    
-    // Provider'ları oluştur
     this.chatProvider = new EnhancedChatProvider(this.deps.context, this.deps.llm);
     this.inlineProvider = new InlineCompletionProvider(this.deps.llm);
     this.codeLensProvider = new TryCodeLensProvider();
@@ -34,7 +31,8 @@ export class ProviderManager {
       vscode.languages.registerCodeLensProvider(
         { pattern: '**/*.{ts,js,tsx,jsx,py,java,go,rs,cpp,c}' },
         this.codeLensProvider
-      )
+      ),
+      { dispose: () => this.chatProvider.dispose() }
     );
   }
 

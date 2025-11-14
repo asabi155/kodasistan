@@ -11,7 +11,7 @@ const vscode = {
     })),
     showErrorMessage: jest.fn(),
     showInformationMessage: jest.fn(),
-    withProgress: jest.fn((options, task) => task()),
+    withProgress: jest.fn((_options, task) => task()),
     showQuickPick: jest.fn(),
     registerWebviewViewProvider: jest.fn(),
   },
